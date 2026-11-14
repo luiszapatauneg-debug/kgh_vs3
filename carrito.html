@@ -1,0 +1,325 @@
+<!DOCTYPE HTML>
+<html>
+    <head>
+        <title>Carrito de Compras - Tienda</title>
+        <meta charset="utf-8" />
+        <meta name="viewport" content="width=device-width, initial-scale=1, user-scalable=no" />
+        <link rel="stylesheet" href="assets/css/main.css" />
+        <link rel="stylesheet" href="assets/css/custom.css" />
+    </head>
+    <body class="is-preload">
+
+        <!-- Wrapper -->
+            <div id="wrapper">
+
+                <!-- Main -->
+                    <div id="main">
+                        <div class="inner">
+
+                            <!-- Header -->
+                            <!-- 🚚 BARRA DE ANUNCIOS: Envíos Nacionales -->
+<div class="barra-anuncios">
+    📦 Envíos nacionales a cualquier parte del país
+</div>
+
+<!-- Header limpio, funcional y perfectamente centrado -->
+<header id="header" class="header-limpio">
+    <div class="header-inner-content">
+        
+        <!-- Columna Izquierda: Menú de 3 líneas + Bolsita de Carrito -->
+        <div class="header-left">
+            
+            <a href="carrito.html" class="header-cart-link" aria-label="Ver Carrito">
+                <i class="fas fa-shopping-bag"></i>
+                <span id="contador-carrito-header" class="cart-badge-header">0</span>
+            </a>
+        </div>
+
+        <!-- Columna Centro: Logo de la marca -->
+        <div class="header-center">
+            <a href="index.html" class="logo-texto">
+                <strong>kgh</strong> collection
+            </a>
+        </div>
+
+        <!-- Columna Derecha: Redes Sociales -->
+        <div class="header-right">
+            <ul class="icons">
+                <li>
+                    <a href="https://www.instagram.com/kgh__collection/" target="_blank" class="icon brands fa-instagram">
+                        <span class="label">Instagram</span>
+                    </a>
+                </li>
+                <li>
+                    <a href="https://wa.me/584249081574" target="_blank" class="icon brands fa-whatsapp">
+                        <span class="label">WhatsApp</span>
+                    </a>
+                </li>
+            </ul>
+        </div>
+
+    </div>
+</header>
+                            <!-- Sección del Carrito -->
+                                <section>
+                                    <header class="major">
+                                        <h2>🛒 Tu Carrito de Compras</h2>
+                                    </header>
+
+                                    <!-- Aquí se pintarán dinámicamente los productos con JavaScript -->
+                                    <div id="tabla-carrito-container">
+                                        <p>Tu carrito está vacío actualmente.</p>
+                                    </div>
+
+                                    <hr />
+
+                                    <!-- Acciones del Carrito -->                       
+                                 <div class="actions" style="margin-top: 2em; display: flex; gap: 15px;">
+                                        <button onclick="finalizarCompraWhatsApp('5804249081574')" class="btn-comprar-wa">Pedir por WhatsApp 📱</button>
+                                        <a href="index.html" class="btn-seguir">Seguir comprando</a>
+                                    </div>  
+                                </section>
+
+                        </div>
+                    </div>
+
+                <!-- Sidebar (El mismo menú lateral de tus otras páginas) -->
+                    <div id="sidebar">
+                        <div class="inner">
+                            <nav id="menu">
+                                <header class="major">
+                                    <h2>Menú</h2>
+                                </header>
+                                <ul>
+        <li><a href="index.html">Inicio / Todo</a></li>
+         <!-- Categoría CABALLERO -->
+        <li>
+            <span class="opener">Caballero 👔</span>
+            <ul>
+                <li><a href="index.html?cat=caballero-camisas">Camisas</a></li>
+                <li><a href="index.html?cat=caballero-zapatos">Zapatos</a></li>
+                <li><a href="index.html?cat=caballero-sueteres">Suéteres</a></li>
+                <li><a href="index.html?cat=caballero-accesorios">Accesorios</a></li>
+                <li><a href="index.html?cat=caballero">Ver todo Caballero</a></li>
+            </ul>
+        </li>
+
+                               <!-- Categoría DAMA -->
+<li>
+    <span class="opener">Dama 👗</span>
+    <ul>
+        <li><a href="index.html?cat=dama">📦 Ver Todo Dama</a></li>
+        <li><a href="index.html?cat=dama-ofertas">🔥 Ofertas Exclusivas Dama</a></li>
+
+        <!-- 1. Ropa Superior -->
+        <li>
+            <span class="opener">👚 Ropa Superior</span>
+            <ul>
+                <li><a href="index.html?cat=dama-camisas">Camisas y Blusas</a></li>
+                <li><a href="index.html?cat=dama-top">Tops y T-Shirts</a></li>
+                <li><a href="index.html?cat=dama-chaquetas">Chaquetas</a></li>
+                <li><a href="index.html?cat=dama-chalecos">Chalecos</a></li>
+            </ul>
+        </li>
+
+        <!-- 2. Ropa Inferior y Piezas -->
+        <li>
+            <span class="opener">👖 Ropa Inferior y Piezas</span>
+            <ul>
+                <li><a href="index.html?cat=dama-pantalones">Pantalones</a></li>
+                <li><a href="index.html?cat=dama-vestidos">Vestidos</a></li>
+                <li><a href="index.html?cat=dama-conjuntos">Conjuntos y Sets</a></li>
+                <li><a href="index.html?cat=dama-faldas">Faldas</a></li>
+                <li><a href="index.html?cat=dama-bragas">Bragas y Jumpsuits</a></li>
+            </ul>
+        </li>
+
+        <!-- 3. Calzado y Marroquinería -->
+        <li>
+            <span class="opener">👠 Calzado y Marroquinería</span>
+            <ul>
+                <li><a href="index.html?cat=dama-calzado">Calzado</a></li>
+                <li><a href="index.html?cat=dama-carteras">Carteras</a></li>
+                <li><a href="index.html?cat=dama-monederos">Monederos y Billeteras</a></li>
+            </ul>
+        </li>
+
+        <!-- 4. Accesorios y Belleza -->
+        <li>
+            <span class="opener">💎 Accesorios y Belleza</span>
+            <ul>
+                <li><a href="index.html?cat=dama-accesorios">Accesorios y Joyería</a></li>
+                <li><a href="index.html?cat=dama-lentes">Lentes</a></li>
+                <li><a href="index.html?cat=dama-relojes">Relojes</a></li>
+                <li><a href="index.html?cat=dama-perfumeria">Perfumería</a></li>
+            </ul>
+        </li>
+    </ul>
+</li>
+        
+    </ul>
+                            <!-- Section: Contacto Rápido -->
+                            <section>
+                                <header class="major">
+                                    <h2>Contacto Directo</h2>
+                                </header>
+                                <p>¿Tienes dudas? Escríbenos y te asesoramos al instante.</p>
+                                <ul class="contact">
+                                    <li class="icon solid fa-envelope">
+                                        <a href="mailto:Kghcollection.ca@gmail.com">Kghcollection.ca@gmail.com</a>
+                                    </li>
+                                    <li class="icon solid fa-phone">
+                                        <a href="https://wa.me/584249081574" target="_blank">+58 (424) 9081574</a>
+                                    </li>
+                                    <li class="icon solid fa-home">
+                                        <a href="https://maps.app.goo.gl/DN5GGBGcgQeSBqCw5" target="_blank">
+                                              Local Comercial,c.c mami 
+                                        </a>
+                                    </li>
+                                </ul>
+                            </section>
+                                
+<!-- SELECTOR DE MONEDA AUTOMÁTICO EN EL MENÚ -->
+<div class="selector-moneda-menu" style="padding: 15px 20px; border-bottom: 1px solid rgba(255,255,255,0.1); margin-bottom: 15px;">
+    <label style="display: block; font-size: 0.8rem; color: #d4af37; margin-bottom: 5px; text-transform: uppercase; letter-spacing: 1px;">💱 Moneda / Divisa</label>
+    <select id="moneda-select" onchange="cambiarMoneda(this.value)" style="width: 100%; background: #222; color: #ebdcd5; border: 1px solid #444; padding: 8px 12px; border-radius: 5px; font-size: 0.9rem;">
+        <option value="USD">💵 US Dollar ($)</option>
+        <option value="VES">🇻🇪 Bolívar (Bs)</option>
+    </select>
+    <div id="tasa-auto-info" style="font-size: 0.72rem; color: #888; margin-top: 6px; text-align: center;">
+        Obteniendo tasa BCV automática...
+    </div>
+</div>
+
+                            <!-- Footer -->
+                                 <footer id="footer">
+                                <p class="copyright">&copy; kgh collection. Todos los derechos reservados.</p>
+                            </footer>
+
+                        </div>
+                    </div>
+
+            </div>
+
+        <!-- Scripts -->
+            <script src="assets/js/jquery.min.js"></script>
+            <script src="assets/js/browser.min.js"></script>
+            <script src="assets/js/breakpoints.min.js"></script>
+            <script src="assets/js/util.js"></script>
+            <script src="assets/js/main.js"></script>
+            <script src="assets/js/productos.js"></script>
+            <script src="assets/js/render.js"></script>
+            <script src="assets/js/carrito.js"></script>
+            
+            <!-- Script específico para pintar el carrito en esta página -->
+            <script>
+                document.addEventListener("DOMContentLoaded", () => {
+                    renderizarCarritoVisual();
+                });
+            </script>
+
+     <!-- VENTANA MODAL PARA DATOS DE WHATSAPP -->
+<div id="modal-whatsapp" class="modal-overlay" style="display: none;">
+    <div class="modal-contenido">
+        <button id="cerrar-modal-wsp" class="btn-cerrar">&times;</button>
+        <h3 style="text-align: center; color: #fff; margin-bottom: 20px;">📦 Finalizar Pedido</h3>
+        
+        <form id="form-whatsapp-datos">
+            <div>
+                <label>Nombre y Apellido:</label>
+                <input type="text" id="wsp-nombre" required placeholder="Ej. Carlos Pérez">
+            </div>
+            
+            <div>
+                <label>Sucursal de preferencia:</label>
+                <select id="wsp-sucursal">
+                    <option value="Puerto Ordaz - Alta Vista">📍 Puerto Ordaz - Alta Vista - C.C. Mami</option>
+                </select>
+            </div>
+
+            <div>
+                <label>Tipo de Entrega:</label>
+                <select id="wsp-entrega" onchange="actualizarOpcionesEntrega()">
+                    <option value="Delivery">🛵 Delivery a domicilio</option>
+                    <option value="Envio Nacional">🚚 Envío Nacional (MRW, Zoom, Tealca...)</option>
+                    <option value="Retirar en Tienda">📦 Retirar en tienda física</option>
+                </select>
+            </div>
+
+            <!-- AVISO Y CAMPOS PARA DELIVERY (Oculto por defecto con style="display: none;") -->
+            <div id="aviso-delivery" style="display: none; background: #2d3b26; padding: 10px; border-radius: 5px; font-size: 0.85rem; color: #a8d08d; margin-bottom: 15px;">
+                ℹ️ El delivery tiene un costo extra según la zona.
+            </div>
+
+            <div id="contenedor-zona" style="display: none; margin-bottom: 15px;">
+                <label>Zona / Sector:</label>
+                <input type="text" id="wsp-zona" placeholder="Ej. Alta Vista, Unare, Centro...">
+            </div>
+
+            <!-- AVISO Y CAMPOS PARA ENVÍO NACIONAL (Ocultos por defecto) -->
+            <div id="aviso-envio" style="display: none; background: #1c2d3d; padding: 10px; border-radius: 5px; font-size: 0.85rem; color: #8ecae6; margin-bottom: 15px;">
+                🚚 El envío nacional tiene un costo adicional cobrado en destino según la agencia elegida.
+            </div>
+
+            <div id="contenedor-empresa-envio" style="display: none; margin-bottom: 15px;">
+                <label>Empresa de Envío:</label>
+                <select id="wsp-empresa-envio">
+                    <option value="MRW">MRW</option>
+                    <option value="Tealca">Tealca</option>
+                    <option value="Zoom">Zoom</option>
+                    <option value="Domesa">Domesa</option>
+                    <option value="Liberty Express">Liberty Express</option>
+                </select>
+            </div>
+
+            <div>
+                <label>Método de Pago:</label>
+                <select id="wsp-pago">
+    <option id="opcion-efectivo" value="Efectivo USD"  hidden disabled>💵 Efectivo USD</option>
+    <option value="Pago Móvil">📱 Pago Móvil (Bs)</option>
+    <option value="Zelle">💳 Zelle</option>
+    <option value="Binance (USDT)">🪙 Binance (USDT)</option>
+    <option id="opcion-punto-venta" value="Punto de Venta" hidden disabled>💳 POS - Punto de Venta (Solo en Tienda)</option>
+</select>
+            </div>
+            
+            <button type="submit" class="btn-enviar-wsp">Enviar Pedido a WhatsApp 📱</button>
+        </form>
+    </div>
+</div>
+
+        </div> <!-- Fin del Wrapper -->
+
+     <!-- VENTANA MODAL DE DETALLES -->
+<div id="modal-producto" class="modal-overlay" style="display: none;">
+    <div class="modal-contenido">
+        <button id="cerrar-modal" class="btn-cerrar" onclick="cerrarModal()">&times;</button>
+        <div class="modal-body-grid">
+            <!-- Sección de Galería de Imágenes -->
+            <div class="modal-galeria">
+                <div class="modal-imagen-principal">
+                   <img id="modal-img" class="img-modal-detalle" src="" alt="Producto" />
+                </div>
+                <!-- Contenedor para las miniaturas de otras fotos -->
+                <div id="modal-miniaturas" class="modal-miniaturas-container" style="display: flex; gap: 8px; margin-top: 10px; overflow-x: auto;">
+                    <!-- Las miniaturas adicionales se inyectarán aquí por JavaScript -->
+                </div>
+            </div>
+            <!-- Sección de Información -->
+            <div class="modal-info">
+                <h2 id="modal-titulo"></h2>
+                <p id="modal-descripcion"></p>
+                <ul id="modal-detalles"></ul>
+                <p id="modal-precio" class="precio-producto"></p>
+                
+                <!-- Aquí es donde el render.js inyectará dinámicamente los selectores de Talla y Color -->
+                
+                <ul class="actions">
+                    <li><button id="modal-btn-comprar" class="btn-comprar">Agregar 🛒</button></li>
+                </ul>
+            </div>
+        </div>
+    </div>
+</div>
+    </body>
+</html>
