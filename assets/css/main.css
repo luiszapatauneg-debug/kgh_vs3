@@ -120,11 +120,11 @@ a {
     a:hover strong {
       color: inherit; }
 
-      /* Cambiar la línea superior del contenido principal a azul */
+      /* Línea superior principal controlada por custom.css */
 #main > div > header:first-child,
 #main > .inner > header:first-child,
 .box header {
-    border-bottom: solid 3px #cfd8dd !important; /* O usa border-top si está arriba del todo */
+    border-bottom: none;
 }
 
 strong, b {
@@ -1565,8 +1565,8 @@ button,
   background-color: transparent;
   border-radius: 0.375em;
   border: 0;
-  box-shadow: inset 0 0 0 2px #2a6f97;
-  color: #2a6f97 !important;
+  box-shadow: inset 0 0 0 2px #d4af37;
+  color: #d4af37 !important;
   cursor: pointer;
   display: inline-block;
   font-family: "Roboto Slab", serif;
@@ -1585,13 +1585,13 @@ button,
   input[type="button"]:hover,
   button:hover,
   .button:hover {
-    background-color: rgba(245, 106, 106, 0.05); }
+    background-color: rgba(212, 175, 55, 0.10); }
   input[type="submit"]:active,
   input[type="reset"]:active,
   input[type="button"]:active,
   button:active,
   .button:active {
-    background-color: rgba(245, 106, 106, 0.15); }
+    background-color: rgba(212, 175, 55, 0.20); }
   input[type="submit"].icon:before,
   input[type="reset"].icon:before,
   input[type="button"].icon:before,
@@ -2368,17 +2368,4 @@ button,
 
 
 
-/* --- AJUSTES PARA LOS ICONOS DEL HEADER --- */
-
-#header .icons li a {
-    font-size: 1.5rem !important; /* Agrandamos el tamaño (puedes probar con 1.8rem si quieres más) */
-    margin-top: 15px !important;  /* Bajamos los iconos para que no choquen con nada arriba */
-    padding: 10px !important;     /* Damos espacio alrededor para que sean más fáciles de tocar */
-    transition: transform 0.2s ease;
-}
-
-/* Efecto al pasar el mouse por encima */
-#header .icons li a:hover {
-    transform: scale(1.2); /* Se agrandan un poquito al pasar el mouse */
-}
-
+/* Estilos del header y layout optimizado gestionados en custom.css */

@@ -1,750 +1,584 @@
-// --- CARRITO DE COMPRAS - COMPUTADORAS VENEZUELA ---
+/**
+ * Carrito de Compras Inteligente — Integrado con Uryon Accounting v4.0
+ * - Sincroniza SKUs, precios, promociones y stock contra UryonStore.
+ * - Soporta cupones de descuento (PORCENTAJE / MONTO_USD por alcance).
+ * - Calcula descuento por pago en divisas respetando la regla anti-choque de Uryon.
+ * - Genera mensaje WhatsApp y enlace visual a factura.html con desglose completo.
+ */
 
-document.addEventListener("DOMContentLoaded", () => {
-    // Sincronizar el select del carrito con lo que guardó el usuario
-    const selectMoneda = document.getElementById('moneda-select');
-    if (selectMoneda && typeof monedaActual !== 'undefined') {
-        selectMoneda.value = monedaActual;
+let numeroWhatsAppGlobal = '';
+let cuponActivoCodigo = localStorage.getItem('cuponActivo') || '';
+
+function obtenerCarritoLS() {
+    try {
+        return JSON.parse(localStorage.getItem('carrito')) || [];
+    } catch (e) {
+        return [];
     }
+}
 
-    // Pintar el carrito
-    if (typeof renderizarCarritoVisual === 'function') {
-        renderizarCarritoVisual();
-    }
-});
-
-// 1. Sincronizar todos los precios del carrito con la lista maestra (PRODUCTOS.JS)
+function guardarCarritoLS(carrito) {
+    localStorage.setItem('carrito', JSON.stringify(carrito));
+}
 
 function sincronizarPreciosCarrito() {
-    let carrito = JSON.parse(localStorage.getItem('carrito')) || [];
-    let carritoModificado = false;
-
-    // --- SEGURIDAD: Si no existen datos, no hagas nada y sal de la función ---
-    let listaProductos = typeof productosData !== 'undefined' ? productosData : (typeof productos !== 'undefined' ? productos : []);
-    
-    // Si listaProductos está vacío, detenemos la ejecución aquí mismo sin errores
-    if (!listaProductos || listaProductos.length === 0) {
-        console.warn("La lista de productos aún no está disponible para sincronizar.");
-        return; 
-    }
+    if (!window.UryonStore || !UryonStore.cargado) return;
+    const carrito = obtenerCarritoLS();
+    let modificado = false;
 
     carrito.forEach(item => {
-        let productoOficial = null;
+        const prod = UryonStore.buscarProductoPorId(item.codigo_modelo || item.id || item.sku);
+        if (!prod) return;
+        const vari = UryonStore.buscarVariante(prod, item.color, item.talla, item.sku);
+        const precioOficial = vari ? vari.precio_final_usd : prod.precio_final_usd;
 
-        if (item.id) {
-            productoOficial = listaProductos.find(p => p.id === item.id);
-        }
-
-        if (!productoOficial && item.nombre) {
-            let nombreItem = item.nombre.toLowerCase().trim();
-            productoOficial = listaProductos.find(p => p.nombre && p.nombre.toLowerCase().trim() === nombreItem);
-        }
-        
-        if (productoOficial) {
-            let precioOficial = parseFloat(productoOficial.precio);
-            
-            if (parseFloat(item.precio) !== precioOficial || item.nombre !== productoOficial.nombre) {
-                console.log(`Actualizando ${productoOficial.nombre}: precio viejo ${item.precio} -> nuevo ${precioOficial}`);
-                item.precio = precioOficial;
-                item.nombre = productoOficial.nombre;
-                item.id = productoOficial.id;
-                carritoModificado = true;
+        if (
+            Number(item.precio) !== Number(precioOficial) ||
+            item.nombre !== prod.nombre ||
+            (vari && item.sku !== vari.sku)
+        ) {
+            item.id = prod.id;
+            item.codigo_modelo = prod.codigo_modelo;
+            item.nombre = prod.nombre;
+            item.precio = precioOficial;
+            item.precio_regular_usd = vari ? vari.precio_usd : prod.precio_usd;
+            if (vari) {
+                item.sku = vari.sku;
+                if (!item.imagen && vari.imagen) item.imagen = vari.imagen;
             }
+            modificado = true;
         }
     });
 
-    if (carritoModificado) {
-        localStorage.setItem('carrito', JSON.stringify(carrito));
+    if (modificado) {
+        guardarCarritoLS(carrito);
     }
 }
 
-// 2. Función unificada para agregar al carrito
-
-function agregarAlCarrito(nombre, precio) {
-
-    let carrito = JSON.parse(localStorage.getItem('carrito')) || [];
-
-   
-
-    let precioFinal = parseFloat(precio);
-
-    let nombreOficial = nombre;
-
-    let idEncontrado = null;
-
-
-
-    let listaProductos = typeof productosData !== 'undefined' ? productosData : (typeof productos !== 'undefined' ? productos : null);
-
-
-
-    if (listaProductos && Array.isArray(listaProductos)) {
-
-        let productoOficial = listaProductos.find(p =>
-
-            (p.nombre && p.nombre.trim().toLowerCase() === nombre.trim().toLowerCase()) ||
-
-            (p.id && p.id === nombre)
-
-        );
-
-       
-
-        if (productoOficial) {
-
-            nombreOficial = productoOficial.nombre;
-
-            precioFinal = parseFloat(productoOficial.precio);
-
-            idEncontrado = productoOficial.id || null;
-
-        }
-
-    }
-
-   
-
-    let productoExistente = carrito.find(item => item.nombre.trim().toLowerCase() === nombreOficial.trim().toLowerCase());
-
-   
-
-    if (productoExistente) {
-
-        productoExistente.cantidad += 1;
-
-        productoExistente.precio = precioFinal; // Actualizamos al precio actual
-
-    } else {
-
-        carrito.push({
-
-            id: idEncontrado,
-
-            nombre: nombreOficial,
-
-            precio: precioFinal,
-
-            cantidad: 1
-
-        });
-
-    }
-
-   
-
-    localStorage.setItem('carrito', JSON.stringify(carrito));
-    actualizarContadorCarrito();
-    alert(`¡"${nombreOficial}" fue agregado al carrito! 🛒`);
-
-}
-
-
-
-// 3. Función unificada (Soporta ID, talla, color y cantidad)
-window.agregarAlCarritoPorId = function(idProducto, talla = null, color = null, cantidad = 1) {
-    let listaProductos = typeof productosData !== 'undefined' ? productosData : (typeof productos !== 'undefined' ? productos : null);
-    
-    if (!listaProductos) {
-        console.error("No se encuentra la lista de productos.");
+window.agregarAlCarritoPorId = function (idProducto, talla = null, color = null, cantidad = 1, skuExplicito = null) {
+    if (!window.UryonStore || !UryonStore.cargado) {
+        alert('El catálogo todavía está cargando. Intenta nuevamente en un segundo.');
         return;
     }
-    
-    let productoOficial = listaProductos.find(p => p.id === idProducto);
-    
-    if (productoOficial) {
-        let nombre = productoOficial.nombre;
-        let precio = parseFloat(productoOficial.precio);
-        let cantidadNumerica = Math.max(1, parseInt(cantidad) || 1);
-        
-        let carrito = JSON.parse(localStorage.getItem('carrito')) || [];
-        
-        // Creamos un identificador único que incluya la talla y el color seleccionados
-        let idUnico = idProducto + (talla ? `-${talla}` : '') + (color ? `-${color}` : '');
-        
-        let productoExistente = carrito.find(item => item.idUnico === idUnico);
-        
-        // Capturamos la foto exacta que se está mostrando en el modal/pantalla en este momento
-        let imgElement = document.getElementById('modal-img') || document.querySelector('.producto-img-principal') || document.querySelector('.img-producto');
-        let fotoSeleccionada = imgElement ? imgElement.getAttribute('src') || imgElement.src : (productoOficial.imagen || 'images/default.jpg');
 
-        if (productoExistente) {
-            productoExistente.cantidad += cantidadNumerica;
-            // Actualizamos la foto por si cambió de color en esta nueva adición
-            productoExistente.imagen = fotoSeleccionada; 
-        } else {
-            carrito.push({
-                idUnico: idUnico,
-                id: idProducto,
-                nombre: nombre,
-                precio: precio,
-                imagen: fotoSeleccionada, // <-- ¡Aquí guardamos la foto del color elegido!
-                talla: talla || 'N/A',   
-                color: color || 'N/A',   
-                cantidad: cantidadNumerica
-            });
-        }
-        
-        localStorage.setItem('carrito', JSON.stringify(carrito));
-        actualizarContadorCarrito();
-        alert(`¡"${nombre}" (x${cantidadNumerica}) fue agregado al carrito! 🛒`);
-    } else {
-        alert("Producto no encontrado en la base de datos.");
+    const producto = UryonStore.buscarProductoPorId(idProducto);
+    if (!producto) {
+        alert('Producto no encontrado en el catálogo.');
+        return;
     }
+
+    const vari = UryonStore.buscarVariante(producto, color, talla, skuExplicito);
+    if (!vari || vari.stock <= 0) {
+        alert('Esta variante está agotada en este momento.');
+        return;
+    }
+
+    const cantidadNum = Math.max(1, parseInt(cantidad, 10) || 1);
+    const carrito = obtenerCarritoLS();
+    const idUnico = vari.sku || `${producto.id}-${vari.talla}-${vari.color}`;
+    const existente = carrito.find(it => (it.sku && it.sku === vari.sku) || it.idUnico === idUnico);
+
+    const imgEl = document.getElementById('modal-img');
+    const fotoSel = vari.imagen || (imgEl ? imgEl.getAttribute('src') : '') || producto.imagen || 'images/default.jpg';
+
+    if (existente) {
+        const nuevaCant = existente.cantidad + cantidadNum;
+        if (nuevaCant > vari.stock) {
+            existente.cantidad = vari.stock;
+            alert(`Se ajustó a ${vari.stock} ud(s), que es el stock máximo disponible de "${producto.nombre}".`);
+        } else {
+            existente.cantidad = nuevaCant;
+            alert(`¡"${producto.nombre}" (x${cantidadNum}) fue agregado al carrito! 🛒`);
+        }
+        existente.precio = vari.precio_final_usd;
+        existente.precio_regular_usd = vari.precio_usd;
+        existente.imagen = fotoSel;
+    } else {
+        const cantFinal = Math.min(cantidadNum, vari.stock);
+        carrito.push({
+            idUnico,
+            id: producto.id,
+            codigo_modelo: producto.codigo_modelo,
+            sku: vari.sku,
+            nombre: producto.nombre,
+            categoria: producto.categoria,
+            marca: producto.marca,
+            seccion: producto.seccion,
+            precio: vari.precio_final_usd,
+            precio_regular_usd: vari.precio_usd,
+            imagen: fotoSel,
+            talla: vari.talla || 'Única',
+            color: vari.color || 'Único',
+            cantidad: cantFinal
+        });
+        alert(`¡"${producto.nombre}" (x${cantFinal}) fue agregado al carrito! 🛒`);
+    }
+
+    guardarCarritoLS(carrito);
+    actualizarContadorCarrito();
 };
 
-
-// 4. Disminuir cantidad
-
 function disminuirCantidad(index) {
-
-    let carrito = JSON.parse(localStorage.getItem('carrito')) || [];
-
+    const carrito = obtenerCarritoLS();
+    if (!carrito[index]) return;
     if (carrito[index].cantidad > 1) {
-
         carrito[index].cantidad -= 1;
-
     } else {
-
         carrito.splice(index, 1);
-
     }
-
-    localStorage.setItem('carrito', JSON.stringify(carrito));
+    guardarCarritoLS(carrito);
     actualizarContadorCarrito();
     renderizarCarritoVisual();
-
 }
-
-
-
-// 5. Aumentar cantidad
 
 function aumentarCantidad(index) {
+    const carrito = obtenerCarritoLS();
+    const item = carrito[index];
+    if (!item) return;
 
-    let carrito = JSON.parse(localStorage.getItem('carrito')) || [];
+    if (window.UryonStore && UryonStore.cargado) {
+        const prod = UryonStore.buscarProductoPorId(item.codigo_modelo || item.id || item.sku);
+        const vari = prod ? UryonStore.buscarVariante(prod, item.color, item.talla, item.sku) : null;
+        if (vari && item.cantidad >= vari.stock) {
+            alert(`Solo quedan ${vari.stock} unidad(es) disponibles de esta variante.`);
+            return;
+        }
+    }
 
-    carrito[index].cantidad += 1;
-
-    localStorage.setItem('carrito', JSON.stringify(carrito));
+    item.cantidad += 1;
+    guardarCarritoLS(carrito);
     actualizarContadorCarrito();
     renderizarCarritoVisual();
-
 }
-
-
-
-// 6. Eliminar producto
 
 function eliminarDelCarrito(index) {
-
-    let carrito = JSON.parse(localStorage.getItem('carrito')) || [];
-
+    const carrito = obtenerCarritoLS();
     carrito.splice(index, 1);
-
-    localStorage.setItem('carrito', JSON.stringify(carrito));
-   actualizarContadorCarrito();
+    guardarCarritoLS(carrito);
+    actualizarContadorCarrito();
     renderizarCarritoVisual();
-
 }
 
+function aplicarCuponCarrito() {
+    const input = document.getElementById('input-cupon-codigo');
+    const msgEl = document.getElementById('cupon-feedback');
+    if (!input) return;
 
+    const codigo = input.value.trim().toUpperCase().replace(/\s+/g, '');
+    if (!codigo) {
+        if (msgEl) {
+            msgEl.textContent = 'Escribe un código de cupón para validarlo.';
+            msgEl.className = 'cupon-feedback error';
+        }
+        return;
+    }
 
-// 7. Renderizar carrito visualmente
+    const carrito = obtenerCarritoLS();
+    if (carrito.length === 0) {
+        if (msgEl) {
+            msgEl.textContent = 'Agrega productos al carrito antes de aplicar un cupón.';
+            msgEl.className = 'cupon-feedback error';
+        }
+        return;
+    }
+
+    const res = UryonStore.calcularResumenCarrito(carrito, codigo, obtenerMetodoPagoPreview());
+    if (res.cuponError) {
+        cuponActivoCodigo = '';
+        localStorage.removeItem('cuponActivo');
+        if (msgEl) {
+            msgEl.textContent = res.cuponError;
+            msgEl.className = 'cupon-feedback error';
+        }
+    } else if (res.cuponAplicado) {
+        cuponActivoCodigo = res.cuponAplicado.codigo;
+        localStorage.setItem('cuponActivo', cuponActivoCodigo);
+        if (msgEl) {
+            msgEl.textContent = `Cupón ${cuponActivoCodigo} aplicado (-$${res.descuentoCuponUsd.toFixed(2)} USD).`;
+            msgEl.className = 'cupon-feedback ok';
+        }
+    }
+    renderizarCarritoVisual();
+}
+
+function quitarCuponCarrito() {
+    cuponActivoCodigo = '';
+    localStorage.removeItem('cuponActivo');
+    const input = document.getElementById('input-cupon-codigo');
+    const msgEl = document.getElementById('cupon-feedback');
+    if (input) input.value = '';
+    if (msgEl) {
+        msgEl.textContent = '';
+        msgEl.className = 'cupon-feedback';
+    }
+    renderizarCarritoVisual();
+}
+
+function obtenerMetodoPagoPreview() {
+    const selModal = document.getElementById('wsp-pago');
+    const modal = document.getElementById('modal-whatsapp');
+    if (selModal && modal && modal.style.display === 'flex') {
+        return selModal.value;
+    }
+    const selPreview = document.getElementById('carrito-metodo-preview');
+    return selPreview ? selPreview.value : '';
+}
+
 function renderizarCarritoVisual() {
-    let contenedor = document.getElementById('tabla-carrito-container');
+    const contenedor = document.getElementById('tabla-carrito-container');
     if (!contenedor) return;
 
     sincronizarPreciosCarrito();
-    let carrito = JSON.parse(localStorage.getItem('carrito')) || [];
-    let listaProductos = typeof productosData !== 'undefined' ? productosData : [];
+    const carrito = obtenerCarritoLS();
+
+    const bloqueCupon = document.getElementById('bloque-cupon-carrito');
+    const bloqueAcciones = document.getElementById('acciones-carrito');
 
     if (carrito.length === 0) {
-        contenedor.innerHTML = `<p style="text-align:center; padding: 20px;">Tu carrito está vacío.</p>`;
+        contenedor.innerHTML = `
+            <div class="carrito-vacio-box">
+                <p>Tu carrito está vacío actualmente.</p>
+                <a href="index.html?cat=todos" class="button primary">Explorar catálogo</a>
+            </div>
+        `;
+        if (bloqueCupon) bloqueCupon.style.display = 'none';
+        if (bloqueAcciones) bloqueAcciones.style.display = 'none';
         return;
     }
 
+    if (bloqueCupon) bloqueCupon.style.display = 'block';
+    if (bloqueAcciones) bloqueAcciones.style.display = 'flex';
+
+    const metodoPago = obtenerMetodoPagoPreview();
+    const resumen = window.UryonStore && UryonStore.cargado
+        ? UryonStore.calcularResumenCarrito(carrito, cuponActivoCodigo, metodoPago)
+        : null;
+
+    // Si el cupón guardado ya no es válido, limpiarlo
+    if (resumen && cuponActivoCodigo && resumen.cuponError) {
+        cuponActivoCodigo = '';
+        localStorage.removeItem('cuponActivo');
+    }
+
+    const inputCupon = document.getElementById('input-cupon-codigo');
+    const btnQuitarCupon = document.getElementById('btn-quitar-cupon');
+    const msgCupon = document.getElementById('cupon-feedback');
+    if (inputCupon && cuponActivoCodigo && !inputCupon.value) {
+        inputCupon.value = cuponActivoCodigo;
+    }
+    if (btnQuitarCupon) {
+        btnQuitarCupon.style.display = (resumen && resumen.cuponAplicado) ? 'inline-flex' : 'none';
+    }
+    if (msgCupon && resumen && resumen.cuponAplicado) {
+        msgCupon.textContent = `Cupón ${resumen.cuponAplicado.codigo} activo (-$${resumen.descuentoCuponUsd.toFixed(2)} USD).`;
+        msgCupon.className = 'cupon-feedback ok';
+    }
+
+    const itemsRender = resumen ? resumen.items : carrito;
     let html = `<div class="carrito-items-list">`;
-    let totalGeneral = 0;
 
-    carrito.forEach((item, index) => {
-        let subtotal = item.precio * item.cantidad;
-        totalGeneral += subtotal;
+    itemsRender.forEach((item, index) => {
+        const precioUnit = Number(item.precio_unit_usd ?? item.precio ?? 0);
+        const precioReg = Number(item.precio_regular_usd ?? precioUnit);
+        const subtotalItem = Number(item.subtotal_final_usd ?? (precioUnit * item.cantidad));
+        const tienePromo = precioReg > precioUnit;
 
-      let productoOficial = listaProductos.find(p => p.id === item.id);
-        // Priorizamos la foto específica del color que guardó el usuario, si no existe usa la oficial
-        let imagen = item.imagen || (productoOficial ? productoOficial.imagen : 'images/default.jpg');
-        let descripcion = productoOficial && productoOficial.descripcion ? productoOficial.descripcion : '';
+        const colorHex = item.colorHex || (window.UryonStore ? UryonStore.resolverHexColor(item.color) : '#888');
+        const esBlanco = ['#ffffff', '#f8f8f8', '#f0f0f0', '#fff'].includes(String(colorHex).toLowerCase());
+        const bordeColor = esBlanco ? 'border:1px solid #888;' : 'border:1px solid rgba(255,255,255,0.2);';
 
-        // Preparamos el texto de las variantes (talla y color)
-        let variacionesHtml = '';
-        if (item.talla && item.talla !== 'N/A') {
-            variacionesHtml += `Talla: <strong>${item.talla}</strong> `;
+        const chips = [];
+        if (item.sku) chips.push(`<span class="carrito-chip-sku">SKU: ${item.sku}</span>`);
+        if (item.talla && !['N/A', 'Única', 'SIN TALLA'].includes(item.talla)) {
+            chips.push(`<span>Talla: <strong>${item.talla}</strong></span>`);
         }
-        if (item.color && item.color !== 'N/A') {
-            let colorLower = item.color.toLowerCase().trim();
-            
-            // Diccionario para traducir nombres comunes de colores a códigos CSS válidos
-            let mapaColores = {
-                'blanco': '#ffffff',
-                'negro': '#000000',
-                'rojo': '#ff0000',
-                'azul': '#0000ff',
-                'verde': '#008000',
-                'amarillo': '#ffff00',
-                'gris': '#808080',
-                'morado': '#800080',
-                'naranja': '#ffa500',
-                'rosado': '#ffc0cb',
-                'celeste': '#87ceeb'
-            };
-
-            // Si está en el diccionario usamos el código CSS, si no, usamos el valor que tenga (por si es un HEX ej: #333333)
-            let colorCss = mapaColores[colorLower] || item.color;
-
-            // Verificamos si es blanco o un color muy claro para ponerle un borde visible
-            let esBlanco = colorLower === 'blanco' || colorCss === '#ffffff' || colorCss === '#fff';
-            let estiloBorde = esBlanco ? 'border: 1px solid #777;' : 'border: 1px solid transparent;';
-            
-            variacionesHtml += `Color: <span style="display:inline-block; width:12px; height:12px; background:${colorCss}; border-radius:50%; vertical-align:middle; ${estiloBorde} margin-right: 3px;"></span> ${item.color}`;
+        if (item.color && !['N/A', 'Único'].includes(item.color)) {
+            chips.push(`<span>Color: <i class="carrito-color-dot" style="background:${colorHex};${bordeColor}"></i> <strong>${item.color}</strong></span>`);
         }
 
         html += `
-            <div class="carrito-item-card" style="display: flex; align-items: center; justify-content: space-between; border-bottom: 1px solid #ddd; padding: 15px 0; gap: 15px;">
-                <img src="${imagen}" alt="${item.nombre}" style="width: 80px; height: 80px; object-fit: cover; border-radius: 5px;">
-                
-                <div class="carrito-info-controls" style="flex-grow: 1;">
-                    <h4 style="margin: 0 0 5px 0;">${item.nombre}</h4>
-                    ${descripcion ? `<p style="margin: 0 0 5px 0; font-size: 0.85rem; color: #666;">${descripcion}</p>` : ''}
-                    ${variacionesHtml ? `<p style="margin: 0 0 5px 0; font-size: 0.85rem; color: #444;">${variacionesHtml}</p>` : ''}
-                <p style="margin: 0 0 10px 0; color: #333; font-weight: bold;">${formatearPrecio(item.precio)}</p>
-                    
-                    <div class="carrito-botones-cantidad" style="display: flex; align-items: center; gap: 10px;">
-                        <button class="btn-cantidad" onclick="disminuirCantidad(${index})">-</button>
-                        <span>${item.cantidad}</span>
-                        <button class="btn-cantidad" onclick="aumentarCantidad(${index})">+</button>
+            <div class="carrito-item-card">
+                <img src="${item.imagen || 'images/default.jpg'}" alt="${item.nombre}">
+                <div class="carrito-info-controls">
+                    <h4>${item.nombre}</h4>
+                    ${chips.length ? `<div class="carrito-variantes-row">${chips.join('')}</div>` : ''}
+                    <div class="carrito-precio-unit">
+                        ${tienePromo ? `<span class="precio-tachado">${formatearPrecio(precioReg)}</span>` : ''}
+                        <strong>${formatearPrecio(precioUnit)}</strong>
+                        ${item.promo_pct > 0 ? `<span class="carrito-promo-tag">-${Math.round(item.promo_pct)}%</span>` : ''}
+                    </div>
+                    <div class="carrito-botones-cantidad">
+                        <button type="button" class="btn-cantidad btn-restar" onclick="disminuirCantidad(${index})">−</button>
+                        <span class="numero-cantidad">${item.cantidad}</span>
+                        <button type="button" class="btn-cantidad btn-sumar" onclick="aumentarCantidad(${index})">+</button>
                     </div>
                 </div>
-
-               <div style="text-align: right; display: flex; flex-direction: column; align-items: flex-end; gap: 5px;">
-                    <div>
-                        <button class="btn-editar" onclick="abrirModalEdicion(${index})" title="Editar opciones" style="background: none; border: none; cursor: pointer; font-size: 1.1rem; margin-right: 5px;">✏️</button>
-                        <button class="btn-eliminar" onclick="eliminarDelCarrito(${index})" title="Eliminar producto" style="background: none; border: none; cursor: pointer; font-size: 1.1rem;">🗑️</button>
+                <div class="carrito-acciones-derecha">
+                    <div class="carrito-acciones-btns">
+                        <button type="button" class="btn-editar" onclick="abrirModalEdicion(${index})" title="Editar variante">✏️</button>
+                        <button type="button" class="btn-eliminar" onclick="eliminarDelCarrito(${index})" title="Eliminar producto">🗑️</button>
                     </div>
-              <p style="font-weight: bold; margin: 0; color: #222;">${formatearPrecio(subtotal)}</p>
+                    <p class="carrito-item-subtotal">${formatearPrecio(subtotalItem)}</p>
                 </div>
             </div>
         `;
     });
-    
-    html += `</div>`;
-    
-    // 💡 Calculamos ambos montos de forma fija para mostrarlos juntos
-    const tasa = typeof tasaCambioBCV !== 'undefined' ? tasaCambioBCV : 36.50;
-    const totalBs = totalGeneral * tasa;
-    const totalBsFormateado = totalBs.toLocaleString('es-VE', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 
+    html += `</div>`;
+
+    // Banner informativo si el negocio tiene descuento por pago en divisas activo en Uryon
+    let bannerDivisasHtml = '';
+    if (resumen && resumen.divisaInfo && resumen.divisaInfo.activo && resumen.divisaInfo.porcentaje_config > 0) {
+        const pctD = resumen.divisaInfo.porcentaje_config;
+        const selVal = metodoPago || '';
+        bannerDivisasHtml = `
+            <div class="carrito-divisas-box">
+                <div class="carrito-divisas-info">
+                    <strong>💎 Beneficio por pago en divisas (-${pctD}%)</strong>
+                    <span>Aplica pagando en Zelle, Binance (USDT) o Efectivo USD.</span>
+                </div>
+                <select id="carrito-metodo-preview" onchange="renderizarCarritoVisual()">
+                    <option value=""${selVal === '' ? ' selected' : ''}>Simular método de pago...</option>
+                    <option value="Pago Móvil"${selVal === 'Pago Móvil' ? ' selected' : ''}>📱 Pago Móvil (Bs)</option>
+                    <option value="Zelle"${selVal === 'Zelle' ? ' selected' : ''}>💳 Zelle (-${pctD}%)</option>
+                    <option value="Binance (USDT)"${selVal === 'Binance (USDT)' ? ' selected' : ''}>🪙 Binance USDT (-${pctD}%)</option>
+                    <option value="Efectivo USD"${selVal === 'Efectivo USD' ? ' selected' : ''}>💵 Efectivo USD (-${pctD}%)</option>
+                </select>
+                ${resumen.divisaInfo.bloqueado_por ? `<small class="divisa-aviso-bloqueo">ℹ️ ${resumen.divisaInfo.bloqueado_por}</small>` : ''}
+            </div>
+        `;
+    }
+
+    const totalUsd = resumen ? resumen.totalUsd : carrito.reduce((a, x) => a + (x.precio * x.cantidad), 0);
+    const totalBs = resumen ? resumen.totalBs : (totalUsd * tasaCambioBCV);
+    const totalBsFmt = totalBs.toLocaleString('es-VE', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+
+    html += bannerDivisasHtml;
     html += `
-        <div style="margin-top: 20px; text-align: right; border-top: 2px solid #ddd; padding-top: 15px;">
-            <h3 style="margin: 0 0 5px 0; font-size: 1rem; color: #e2e0da;">Total a Pagar:</h3>
-            <div style="font-size: 1.3rem; font-weight: bold; color: #d4af37;">
-                <span>$${totalGeneral.toFixed(2)} USD</span> 
-                <span style="color: #d4af37; margin: 0 8px;">/</span> 
-                <span style="color: #d4af37;">Bs. ${totalBsFormateado}</span>
+        <div class="carrito-resumen-totales">
+            ${resumen && resumen.descuentoTotalUsd > 0 ? `
+                <div class="resumen-linea">
+                    <span>Subtotal bruto:</span>
+                    <span>$${resumen.subtotalBrutoUsd.toFixed(2)} USD</span>
+                </div>
+            ` : ''}
+            ${resumen && resumen.descuentoPromosUsd > 0 ? `
+                <div class="resumen-linea descuento">
+                    <span>Promociones de tienda:</span>
+                    <span>-$${resumen.descuentoPromosUsd.toFixed(2)} USD</span>
+                </div>
+            ` : ''}
+            ${resumen && resumen.descuentoCuponUsd > 0 ? `
+                <div class="resumen-linea descuento">
+                    <span>Cupón (${resumen.cuponAplicado.codigo}):</span>
+                    <span>-$${resumen.descuentoCuponUsd.toFixed(2)} USD</span>
+                </div>
+            ` : ''}
+            ${resumen && resumen.descuentoDivisasUsd > 0 ? `
+                <div class="resumen-linea descuento">
+                    <span>${resumen.divisaInfo.motivo}:</span>
+                    <span>-$${resumen.descuentoDivisasUsd.toFixed(2)} USD</span>
+                </div>
+            ` : ''}
+            <div class="resumen-total-final">
+                <span class="resumen-label">Total a Pagar:</span>
+                <div class="resumen-montos">
+                    <span class="monto-usd">$${totalUsd.toFixed(2)} USD</span>
+                    <span class="monto-sep">/</span>
+                    <span class="monto-bs">Bs. ${totalBsFmt}</span>
+                </div>
             </div>
         </div>
     `;
+
     contenedor.innerHTML = html;
 }
 
-// 8. Finalizar compra por WhatsApp (Modificado para abrir el formulario modal)
-
-let numeroWhatsAppGlobal = "";
-
-
-
-function finalizarCompraWhatsApp(numeroWhatsApp) {
-
+// ==========================================================================
+// MODAL DE CHECKOUT POR WHATSAPP
+// ==========================================================================
+function finalizarCompraWhatsApp(numeroFallback) {
     sincronizarPreciosCarrito();
-
-    let carrito = JSON.parse(localStorage.getItem('carrito')) || [];
-
-   
-
+    const carrito = obtenerCarritoLS();
     if (carrito.length === 0) {
-
-        alert("Tu carrito está vacío. ¡Agrega al menos un producto antes de pedir!");
-
+        alert('Tu carrito está vacío. Agrega al menos un producto antes de pedir.');
         return;
-
     }
 
-
-
-    numeroWhatsAppGlobal = numeroWhatsApp;
-
-
-
-    // Verificar si en el carrito hay algún producto de licor (categorías "rones" o "licores")
-
-    let listaProductos = typeof productosData !== 'undefined' ? productosData : [];
-
-    const tieneLicores = carrito.some(item => {
-
-        let prodOriginal = listaProductos.find(p => p.id === item.id || p.nombre === item.nombre);
-
-        return prodOriginal && (prodOriginal.categoria === "rones" || prodOriginal.categoria === "licores");
-
-    });
-
-
-    // Mostrar modal de datos
+    numeroWhatsAppGlobal = (window.UryonStore && UryonStore.fuente === 'uryon_json' && UryonStore.config.telefono)
+        ? UryonStore.config.telefono
+        : (numeroFallback ? UryonStore.limpiarTelefonoWA(numeroFallback) : UryonStore.config.telefono);
 
     const modalWsp = document.getElementById('modal-whatsapp');
     if (modalWsp) {
+        const previewSel = document.getElementById('carrito-metodo-preview');
+        const wspPago = document.getElementById('wsp-pago');
+        if (previewSel && previewSel.value && wspPago) {
+            wspPago.value = previewSel.value;
+        }
         modalWsp.style.display = 'flex';
-        
-        // 💡 COLÓCALO AQUÍ EXACTAMENTE: 
-        // Esto obliga a que el formulario lea la opción seleccionada y se pinte bien al instante
-        actualizarOpcionesEntrega(); 
+        actualizarOpcionesEntrega();
+        actualizarResumenEnModalWsp();
     }
 }
 
+function actualizarResumenEnModalWsp() {
+    const box = document.getElementById('wsp-resumen-total-live');
+    if (!box || !window.UryonStore) return;
+    const carrito = obtenerCarritoLS();
+    const pagoSel = document.getElementById('wsp-pago') ? document.getElementById('wsp-pago').value : '';
+    const r = UryonStore.calcularResumenCarrito(carrito, cuponActivoCodigo, pagoSel);
+    const bsFmt = r.totalBs.toLocaleString('es-VE', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 
+    let extra = '';
+    if (r.descuentoDivisasUsd > 0) {
+        extra = `<div class="wsp-ahorro-tag">✓ Incluye ${r.divisaInfo.motivo}: -$${r.descuentoDivisasUsd.toFixed(2)} USD</div>`;
+    } else if (r.divisaInfo && r.divisaInfo.bloqueado_por) {
+        extra = `<div class="wsp-aviso-tag">ℹ️ ${r.divisaInfo.bloqueado_por}</div>`;
+    }
 
-// Ocultar/Mostrar campo de zona según el tipo de entrega
+    box.innerHTML = `
+        <div class="wsp-live-row">
+            <span>Total estimado:</span>
+            <strong>$${r.totalUsd.toFixed(2)} USD · Bs. ${bsFmt}</strong>
+        </div>
+        ${extra}
+    `;
+}
 
-// Controlar visibilidad del delivery, zona y métodos de pago según la opción elegida
 function actualizarOpcionesEntrega() {
-    const tipo = document.getElementById('wsp-entrega').value;
+    const selectEntrega = document.getElementById('wsp-entrega');
+    if (!selectEntrega) return;
+
+    const tipo = selectEntrega.value;
     const contZona = document.getElementById('contenedor-zona');
     const inputZona = document.getElementById('wsp-zona');
     const labelZona = contZona ? contZona.querySelector('label') : null;
-    
-    // Avisos
     const avisoDelivery = document.getElementById('aviso-delivery');
     const avisoEnvio = document.getElementById('aviso-envio');
-    
-    // Empresa de Envío
     const contEmpresaEnvio = document.getElementById('contenedor-empresa-envio');
-    
-    // Métodos de pago
     const opcionPuntoVenta = document.getElementById('opcion-punto-venta');
     const opcionEfectivo = document.getElementById('opcion-efectivo');
     const selectPago = document.getElementById('wsp-pago');
 
     if (tipo === 'Retirar en Tienda') {
-        // --- 1. RETIRAR EN TIENDA ---
-        if (contZona) contZona.style.setProperty('display', 'none', 'important');
+        if (contZona) contZona.style.display = 'none';
         if (inputZona) inputZona.required = false;
-        if (avisoDelivery) avisoDelivery.style.setProperty('display', 'none', 'important');
-        if (avisoEnvio) avisoEnvio.style.setProperty('display', 'none', 'important');
-        if (contEmpresaEnvio) contEmpresaEnvio.style.setProperty('display', 'none', 'important');
-
-        // Mostramos Efectivo y ocultamos Punto de Venta (o muéstralo si aplica en tienda)
-        if (opcionEfectivo) {
-            opcionEfectivo.hidden = false;
-            opcionEfectivo.disabled = false;
-        }
-        if (opcionPuntoVenta) {
-            opcionPuntoVenta.hidden = false;
-            opcionPuntoVenta.disabled = false;
-        }
-
+        if (avisoDelivery) avisoDelivery.style.display = 'none';
+        if (avisoEnvio) avisoEnvio.style.display = 'none';
+        if (contEmpresaEnvio) contEmpresaEnvio.style.display = 'none';
+        if (opcionEfectivo) { opcionEfectivo.hidden = false; opcionEfectivo.disabled = false; }
+        if (opcionPuntoVenta) { opcionPuntoVenta.hidden = false; opcionPuntoVenta.disabled = false; }
     } else if (tipo === 'Envio Nacional') {
-        // --- 2. ENVÍO NACIONAL ---
-        if (contZona) contZona.style.setProperty('display', 'block', 'important');
+        if (contZona) contZona.style.display = 'block';
         if (inputZona) {
             inputZona.required = true;
-            inputZona.placeholder = "Ej. Ciudad, Estado...";
+            inputZona.placeholder = 'Ej. Ciudad, Estado, Agencia...';
         }
-        if (labelZona) labelZona.textContent = "Dirección de Destino / Agencia:";
-
-        if (avisoDelivery) avisoDelivery.style.setProperty('display', 'none', 'important');
-        if (avisoEnvio) avisoEnvio.style.setProperty('display', 'block', 'important');
-        if (contEmpresaEnvio) contEmpresaEnvio.style.setProperty('display', 'block', 'important');
-        
-        // 💡 Ocultar Efectivo y Punto de Venta usando hidden y disabled
-        if (opcionEfectivo) {
-            opcionEfectivo.hidden = true;
-            opcionEfectivo.disabled = true;
-        }
-        if (opcionPuntoVenta) {
-            opcionPuntoVenta.hidden = true;
-            opcionPuntoVenta.disabled = true;
-        }
-
-        // Si tenía seleccionado Efectivo o Punto de Venta, lo cambiamos automáticamente a Pago Móvil
+        if (labelZona) labelZona.textContent = 'Dirección de Destino / Agencia:';
+        if (avisoDelivery) avisoDelivery.style.display = 'none';
+        if (avisoEnvio) avisoEnvio.style.display = 'block';
+        if (contEmpresaEnvio) contEmpresaEnvio.style.display = 'block';
+        if (opcionEfectivo) { opcionEfectivo.hidden = true; opcionEfectivo.disabled = true; }
+        if (opcionPuntoVenta) { opcionPuntoVenta.hidden = true; opcionPuntoVenta.disabled = true; }
         if (selectPago && (selectPago.value === 'Efectivo USD' || selectPago.value === 'Punto de Venta')) {
             selectPago.value = 'Pago Móvil';
         }
-
     } else {
-        // --- 3. DELIVERY A DOMICILIO ---
-        if (contZona) contZona.style.setProperty('display', 'block', 'important');
+        if (contZona) contZona.style.display = 'block';
         if (inputZona) {
             inputZona.required = true;
-            inputZona.placeholder = "Ej. Alta Vista, Unare, Centro...";
+            inputZona.placeholder = 'Ej. Alta Vista, Unare, Centro...';
         }
-        if (labelZona) labelZona.textContent = "Zona / Sector:";
-
-        if (avisoDelivery) avisoDelivery.style.setProperty('display', 'block', 'important');
-        if (avisoEnvio) avisoEnvio.style.setProperty('display', 'none', 'important');
-        if (contEmpresaEnvio) contEmpresaEnvio.style.setProperty('display', 'none', 'important');
-
-        // Permitir Efectivo (por si pagan al delivery) pero ocultar Punto de Venta
-        if (opcionEfectivo) {
-            opcionEfectivo.hidden = false;
-            opcionEfectivo.disabled = false;
-        }
-        if (opcionPuntoVenta) {
-            opcionPuntoVenta.hidden = true;
-            opcionPuntoVenta.disabled = true;
-        }
-
-        // Si tenía seleccionado Punto de Venta, lo cambiamos a Pago Móvil
+        if (labelZona) labelZona.textContent = 'Zona / Sector:';
+        if (avisoDelivery) avisoDelivery.style.display = 'block';
+        if (avisoEnvio) avisoEnvio.style.display = 'none';
+        if (contEmpresaEnvio) contEmpresaEnvio.style.display = 'none';
+        if (opcionEfectivo) { opcionEfectivo.hidden = false; opcionEfectivo.disabled = false; }
+        if (opcionPuntoVenta) { opcionPuntoVenta.hidden = true; opcionPuntoVenta.disabled = true; }
         if (selectPago && selectPago.value === 'Punto de Venta') {
             selectPago.value = 'Pago Móvil';
         }
     }
+
+    actualizarResumenEnModalWsp();
 }
 
-// ⚠️ IMPORTANTE: Asegúrate de llamar a esta función justo cuando se abra el modal del carrito 
-// para que el formulario se pinte bien desde el primer segundo según lo que esté seleccionado por defecto:
-// actualizarOpcionesEntrega();
-
-
-// Eventos para cerrar y enviar el formulario del modal de WhatsApp
-document.addEventListener("DOMContentLoaded", () => {
-    const btnCerrarWsp = document.getElementById('cerrar-modal-wsp');
-    const modalWsp = document.getElementById('modal-whatsapp');
-    const formWspDatos = document.getElementById('form-whatsapp-datos');
-
-    if (btnCerrarWsp && modalWsp) {
-        btnCerrarWsp.addEventListener('click', () => {
-            modalWsp.style.display = 'none';
-        });
-    }
-    
-    if (formWspDatos) {
-        formWspDatos.addEventListener('submit', (e) => {
-            e.preventDefault();
-
-            let carrito = JSON.parse(localStorage.getItem('carrito')) || [];
-            let listaProductos = typeof productosData !== 'undefined' ? productosData : [];
-
-            const nombre = document.getElementById('wsp-nombre').value;
-            const sucursalSeleccionada = document.getElementById('wsp-sucursal').value;
-            const entrega = document.getElementById('wsp-entrega').value;
-            const zona = document.getElementById('wsp-zona').value;
-            const empresaEnvio = document.getElementById('wsp-empresa-envio') ? document.getElementById('wsp-empresa-envio').value : '';
-            const pago = document.getElementById('wsp-pago').value;
-           
-            // 📍 DICCIONARIO DE GERENTES
-            const numerosGerentes = {
-                "Puerto Ordaz - villa colombia": "5804249081574",    
-                "Puerto Ordaz - Alta Vista": "5804121311937",  
-                "puerto ordaz- unare": "5804121311937"         
-            };
-
-            const numeroDestino = numerosGerentes[sucursalSeleccionada] || numeroWhatsAppGlobal;
-
-            // 📍 EMPAQUETAR TODOS LOS DATOS PARA LA ORDEN DE PEDIDO VISUAL
-            const tasaActualFactura = typeof tasaCambioBCV !== 'undefined' ? tasaCambioBCV : (parseFloat(localStorage.getItem('tasaBCV')) || 36.50);
-            const datosPedidoFactura = {
-                fecha: new Date().toLocaleString(),
-                sucursal: sucursalSeleccionada,
-                cliente: nombre,
-                entrega: entrega,
-                zona: zona || 'N/A',
-                empresaEnvio: empresaEnvio || 'N/A',
-                pago: pago,
-                tasaBCV: tasaActualFactura,
-                productos: carrito
-            };
-
-            const jsonString = JSON.stringify(datosPedidoFactura);
-            const datosCodificados = encodeURIComponent(jsonString);
-
-            // Construcción del mensaje para WhatsApp
-            let mensaje = `*¡Hola! Nuevo Pedido Web 🛒*\n`;
-            mensaje += `📍 *Sucursal Destino:* ${sucursalSeleccionada}\n\n`;
-            mensaje += `👤 *Cliente:* ${nombre}\n`;
-            mensaje += `🚚 *Método de Entrega:* ${entrega}\n`;
-            
-            // Si es Envío Nacional, añadimos la empresa elegida y la agencia/dirección
-            if (entrega === 'Envio Nacional') {
-                mensaje += `📦 *Empresa de Envío:* ${empresaEnvio}\n`;
-                mensaje += `📍 *Destino / Agencia:* ${zona}\n`;
-            } else if (entrega === 'Delivery') {
-                mensaje += `📍 *Zona / Sector:* ${zona}\n`;
-            }
-
-            mensaje += `💳 *Método de Pago:* ${pago}\n`;
-            mensaje += `\n*Detalle del pedido:*\n`;
-
-            let totalGeneralUsd = 0;
-            carrito.forEach((item, index) => {
-                let subtotal = item.precio * item.cantidad;
-                totalGeneralUsd += subtotal;
-
-                let detallesExtra = "";
-                if (item.talla && item.talla !== 'N/A') detallesExtra += ` (Talla: ${item.talla})`;
-                if (item.color && item.color !== 'N/A') detallesExtra += ` (Color: ${item.color})`;
-
-                // Imprimimos cada producto limpio
-                mensaje += `${index + 1}. *${item.nombre}* x${item.cantidad} - ${formatearPrecio(subtotal)}${detallesExtra}\n`;
-            });
-
-            // 💡 CÁLCULO DE AMBOS TOTALES (USD y VES) PARA EL MENSAJE FINAL
-            const tasa = typeof tasaCambioBCV !== 'undefined' ? tasaCambioBCV : 36.50;
-            const totalBs = totalGeneralUsd * tasa;
-            const totalBsFormateado = totalBs.toLocaleString('es-VE', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
-
-            mensaje += `\n💰 *TOTAL A PAGAR:*\n`;
-            mensaje += `• $${totalGeneralUsd.toFixed(2)} USD\n`;
-            mensaje += `• Bs. ${totalBsFormateado}\n`;
-
-            // 🔗 ENLACE DE LA ORDEN VISUAL
-            let urlBase = window.location.origin + window.location.pathname.substring(0, window.location.pathname.lastIndexOf('/'));
-            let urlFacturaVisual = `${urlBase}/factura.html?data=${datosCodificados}`;
-            
-            mensaje += `\n🔗 *Ver orden visual y fotos:* ${urlFacturaVisual}\n`;
-            mensaje += `\n¿Me confirman disponibilidad y métodos de pago?`;
-
-            let mensajeCodificado = encodeURIComponent(mensaje);
-            let urlWhatsApp = `https://wa.me/${numeroDestino}?text=${mensajeCodificado}`;
-
-            window.location.href = urlWhatsApp;
-            if (modalWsp) modalWsp.style.display = 'none';
-        });
-    }
-});
-
-
-
-// 9. Auto-ejecutar al cargar la página del carrito
-
-document.addEventListener("DOMContentLoaded", () => {
-
-    renderizarCarritoVisual();
-
-}); 
-
-
-
-// 10. Abrir el modal en modo edición desde el carrito
+// ==========================================================================
+// EDICIÓN DE VARIANTES DESDE EL CARRITO
+// ==========================================================================
 function abrirModalEdicion(index) {
-    let carrito = JSON.parse(localStorage.getItem('carrito')) || [];
-    let item = carrito[index];
-    
+    const carrito = obtenerCarritoLS();
+    const item = carrito[index];
     if (!item) return;
 
-    // Guardamos el índice actual en una variable global para que el render.js sepa qué elemento estamos editando
     window.indiceItemEnEdicion = index;
+    if (typeof abrirModal !== 'function') return;
 
-    // Llamamos a la función abrirModal que ya vive en el render.js usando el ID del producto
-    if (typeof abrirModal === 'function') {
-        abrirModal(item.id);
-        
-        // Preseleccionamos el color, la talla y la cantidad que tenía el usuario en el carrito
-        setTimeout(() => {
-            if (item.color && item.color !== 'N/A') {
-                const circuloColor = document.querySelector(`.color-circle[data-color="${item.color}"]`);
-                if (circuloColor && typeof marcarColor === 'function') {
-                    marcarColor(circuloColor, item.id, item.color);
-                }
-            }
+    abrirModal(item.codigo_modelo || item.id);
 
-            let selectTalla = document.getElementById('modal-select-talla');
-            if (selectTalla && item.talla && item.talla !== 'N/A') {
-                selectTalla.value = item.talla;
-                if (typeof actualizarStockPorTalla === 'function') {
-                    actualizarStockPorTalla();
-                }
+    setTimeout(() => {
+        if (item.color && item.color !== 'N/A') {
+            const circulo = document.querySelector(`#modal-select-color .color-circle[data-color="${item.color}"]`);
+            if (circulo && typeof marcarColor === 'function') {
+                marcarColor(circulo, item.codigo_modelo || item.id, item.color);
             }
-
-            let inputCant = document.getElementById('modal-input-cantidad');
-            if (inputCant && item.cantidad) {
-                inputCant.value = item.cantidad;
-            }
-        }, 80);
-    } else {
-        console.error("No se encontró la función abrirModal");
-    }
+        }
+        const selectTalla = document.getElementById('modal-select-talla');
+        if (selectTalla && item.talla && item.talla !== 'N/A') {
+            selectTalla.value = item.talla;
+            if (typeof actualizarStockPorTalla === 'function') actualizarStockPorTalla();
+        }
+        const inputCant = document.getElementById('modal-input-cantidad');
+        if (inputCant && item.cantidad) {
+            inputCant.value = item.cantidad;
+        }
+    }, 80);
 }
 
-// 11. Guardar los cambios hechos en el modal al editar el carrito
 function guardarEdicionCarrito(index) {
-    let carrito = JSON.parse(localStorage.getItem('carrito')) || [];
-    let item = carrito[index];
-    
+    const carrito = obtenerCarritoLS();
+    const item = carrito[index];
     if (!item) return;
 
-    // Capturar la nueva talla seleccionada
-    const selectTalla = document.getElementById('modal-select-talla');
-    let nuevaTalla = selectTalla ? selectTalla.value : (item.talla || 'N/A');
-
-    // Capturar el nuevo color seleccionado
-    let nuevoColor = window.colorSeleccionado || item.color || 'N/A';
-
-    // Capturar la nueva cantidad seleccionada
+    const vari = window.varianteActivaEnModal;
     const inputCant = document.getElementById('modal-input-cantidad');
-    let nuevaCantidad = inputCant ? (parseInt(inputCant.value) || item.cantidad || 1) : (item.cantidad || 1);
+    const nuevaCantidad = Math.max(1, parseInt(inputCant ? inputCant.value : item.cantidad, 10) || 1);
 
-    // Capturar la nueva foto que se muestra tras el cambio de color
-    let imgElement = document.getElementById('modal-img');
-    if (imgElement) {
-        item.imagen = imgElement.getAttribute('src') || imgElement.src;
-    }
-    
-    // Actualizamos las propiedades del item
-    item.talla = nuevaTalla;
-    item.color = nuevoColor;
-    item.cantidad = nuevaCantidad;
-
-    // Actualizamos el identificador único para que el carrito sepa que esta combinación es distinta si cambia
-    if (item.id) {
-        let sufijoTalla = (item.talla && item.talla !== 'N/A') ? `-${item.talla}` : '';
-        let sufijoColor = (item.color && item.color !== 'N/A') ? `-${item.color}` : '';
-        item.idUnico = item.id + sufijoTalla + sufijoColor;
+    if (vari) {
+        item.sku = vari.sku;
+        item.color = vari.color;
+        item.talla = vari.talla;
+        item.precio = vari.precio_final_usd;
+        item.precio_regular_usd = vari.precio_usd;
+        item.idUnico = vari.sku;
+        if (vari.imagen) item.imagen = vari.imagen;
+        item.cantidad = Math.min(nuevaCantidad, Math.max(1, vari.stock));
+    } else {
+        item.cantidad = nuevaCantidad;
     }
 
-    // Guardamos en el localStorage
-    localStorage.setItem('carrito', JSON.stringify(carrito));
-
-    // Limpiamos la variable de edición global
+    guardarCarritoLS(carrito);
     window.indiceItemEnEdicion = null;
-
-    // Cerramos el modal y refrescamos la vista del carrito
-    if (typeof cerrarModal === 'function') {
-        cerrarModal();
-    }
+    if (typeof cerrarModal === 'function') cerrarModal();
     actualizarContadorCarrito();
     renderizarCarritoVisual();
 }
 
-// para saber cuantos productos hay en el carrito 
 function actualizarContadorCarrito() {
-    let carrito = JSON.parse(localStorage.getItem('carrito')) || [];
-    
-    // Suma la cantidad total de piezas de todos los productos en el carrito
-    let totalItems = carrito.reduce((acumulador, item) => acumulador + (item.cantidad || 1), 0);
-    
-    // 1. Actualizamos el badge del botón flotante
+    const carrito = obtenerCarritoLS();
+    const totalItems = carrito.reduce((acc, it) => acc + (parseInt(it.cantidad, 10) || 1), 0);
+
     const badgeFlotante = document.getElementById('contador-carrito-flotante');
     if (badgeFlotante) {
         badgeFlotante.textContent = totalItems;
-        badgeFlotante.style.display = totalItems === 0 ? 'none' : 'inline-block';
+        badgeFlotante.style.display = totalItems === 0 ? 'none' : 'inline-flex';
     }
-
-    // 2. Actualizamos el badge del menú lateral
     const badgeMenu = document.getElementById('contador-carrito-menu');
     if (badgeMenu) {
         badgeMenu.textContent = totalItems;
-        badgeMenu.style.display = totalItems === 0 ? 'none' : 'inline-block';
+        badgeMenu.style.display = totalItems === 0 ? 'none' : 'inline-flex';
     }
-
-    // 3. ✨ NUEVO: Actualizamos el badge del header principal que acabamos de crear
     const badgeHeader = document.getElementById('contador-carrito-header');
     if (badgeHeader) {
         badgeHeader.textContent = totalItems;
@@ -752,17 +586,136 @@ function actualizarContadorCarrito() {
     }
 }
 
-// Ejecutar automáticamente al cargar la página
-document.addEventListener('DOMContentLoaded', actualizarContadorCarrito);
+// ==========================================================================
+// INICIALIZACIÓN UNIFICADA DEL CARRITO (SIN DUPLICADOS)
+// ==========================================================================
+document.addEventListener('DOMContentLoaded', async () => {
+    actualizarContadorCarrito();
 
-function formatearPrecio(precioUsd) {
-    const tasa = typeof tasaCambioBCV !== 'undefined' ? tasaCambioBCV : 36.50;
-    const moneda = typeof monedaActual !== 'undefined' ? monedaActual : 'USD';
-    
-    if (moneda === 'VES') {
-        const bs = precioUsd * tasa;
-        return `Bs. ${bs.toLocaleString('es-VE', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
-    } else {
-        return `$${precioUsd.toFixed(2)}`;
+    const btnCerrarWsp = document.getElementById('cerrar-modal-wsp');
+    const modalWsp = document.getElementById('modal-whatsapp');
+    const formWspDatos = document.getElementById('form-whatsapp-datos');
+    const selectPago = document.getElementById('wsp-pago');
+
+    if (btnCerrarWsp && modalWsp) {
+        btnCerrarWsp.addEventListener('click', () => {
+            modalWsp.style.display = 'none';
+        });
     }
-}
+    if (modalWsp) {
+        modalWsp.addEventListener('click', (e) => {
+            if (e.target === modalWsp) modalWsp.style.display = 'none';
+        });
+    }
+    if (selectPago) {
+        selectPago.addEventListener('change', actualizarResumenEnModalWsp);
+    }
+
+    if (formWspDatos) {
+        formWspDatos.addEventListener('submit', (e) => {
+            e.preventDefault();
+
+            const carrito = obtenerCarritoLS();
+            if (carrito.length === 0) return;
+
+            const nombre = document.getElementById('wsp-nombre').value.trim();
+            const sucursalSel = document.getElementById('wsp-sucursal').value;
+            const entrega = document.getElementById('wsp-entrega').value;
+            const zona = document.getElementById('wsp-zona').value.trim();
+            const empresaEnvio = document.getElementById('wsp-empresa-envio') ? document.getElementById('wsp-empresa-envio').value : '';
+            const pago = document.getElementById('wsp-pago').value;
+
+            const resumen = UryonStore.calcularResumenCarrito(carrito, cuponActivoCodigo, pago);
+            const totalBsFmt = resumen.totalBs.toLocaleString('es-VE', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+
+            const numeroDestino = UryonStore.limpiarTelefonoWA(
+                numeroWhatsAppGlobal || UryonStore.config.telefono || '584121311937'
+            );
+
+            const datosPedidoFactura = {
+                negocio: UryonStore.config.negocio,
+                fecha: new Date().toLocaleString('es-VE'),
+                sucursal: sucursalSel,
+                cliente: nombre,
+                entrega,
+                zona: zona || 'N/A',
+                empresaEnvio: empresaEnvio || 'N/A',
+                pago,
+                tasaBCV: resumen.tasaBcv,
+                subtotalBrutoUsd: resumen.subtotalBrutoUsd,
+                descuentoPromosUsd: resumen.descuentoPromosUsd,
+                cuponCodigo: resumen.cuponAplicado ? resumen.cuponAplicado.codigo : '',
+                descuentoCuponUsd: resumen.descuentoCuponUsd,
+                descuentoDivisasUsd: resumen.descuentoDivisasUsd,
+                descuentoDivisasMotivo: resumen.divisaInfo && resumen.divisaInfo.aplicado ? resumen.divisaInfo.motivo : '',
+                totalUsd: resumen.totalUsd,
+                productos: resumen.items.map(it => ({
+                    id: it.id,
+                    sku: it.sku,
+                    nombre: it.nombre,
+                    color: it.color,
+                    talla: it.talla,
+                    cantidad: it.cantidad,
+                    precio: it.precio_unit_usd,
+                    precioRegular: it.precio_regular_usd,
+                    promoPct: it.promo_pct,
+                    subtotalFinal: it.subtotal_final_usd,
+                    imagen: it.imagen
+                }))
+            };
+
+            const datosCodificados = encodeURIComponent(JSON.stringify(datosPedidoFactura));
+            const urlBase = window.location.origin + window.location.pathname.substring(0, window.location.pathname.lastIndexOf('/'));
+            const urlFacturaVisual = `${urlBase}/factura.html?data=${datosCodificados}`;
+
+            let mensaje = `*¡Hola! Nuevo Pedido Web 🛒*\n`;
+            mensaje += `🏪 *Tienda:* ${UryonStore.config.negocio}\n`;
+            mensaje += `📍 *Sucursal:* ${sucursalSel}\n\n`;
+            mensaje += `👤 *Cliente:* ${nombre}\n`;
+            mensaje += `🚚 *Entrega:* ${entrega}\n`;
+
+            if (entrega === 'Envio Nacional') {
+                mensaje += `📦 *Agencia:* ${empresaEnvio}\n`;
+                mensaje += `📍 *Destino:* ${zona}\n`;
+            } else if (entrega === 'Delivery') {
+                mensaje += `📍 *Zona:* ${zona}\n`;
+            }
+
+            mensaje += `💳 *Pago:* ${pago}\n\n*Detalle del pedido:*\n`;
+
+            resumen.items.forEach((it, i) => {
+                let det = [];
+                if (it.sku) det.push(`SKU: ${it.sku}`);
+                if (it.color && it.color !== 'Único' && it.color !== 'N/A') det.push(`Color: ${it.color}`);
+                if (it.talla && it.talla !== 'Única' && it.talla !== 'N/A') det.push(`Talla: ${it.talla}`);
+                const detStr = det.length ? ` (${det.join(' · ')})` : '';
+                mensaje += `${i + 1}. *${it.nombre}* x${it.cantidad} - $${it.subtotal_final_usd.toFixed(2)}${detStr}\n`;
+            });
+
+            if (resumen.descuentoPromosUsd > 0) {
+                mensaje += `\n🏷️ *Promociones:* -$${resumen.descuentoPromosUsd.toFixed(2)} USD`;
+            }
+            if (resumen.descuentoCuponUsd > 0 && resumen.cuponAplicado) {
+                mensaje += `\n🎟️ *Cupón ${resumen.cuponAplicado.codigo}:* -$${resumen.descuentoCuponUsd.toFixed(2)} USD`;
+            }
+            if (resumen.descuentoDivisasUsd > 0) {
+                mensaje += `\n💎 *${resumen.divisaInfo.motivo}:* -$${resumen.descuentoDivisasUsd.toFixed(2)} USD`;
+            }
+
+            mensaje += `\n\n💰 *TOTAL A PAGAR:*\n`;
+            mensaje += `• *$${resumen.totalUsd.toFixed(2)} USD*\n`;
+            mensaje += `• *Bs. ${totalBsFmt}* (Tasa BCV: ${resumen.tasaBcv.toFixed(2)})\n`;
+            mensaje += `\n🔗 *Ver orden visual y fotos:* ${urlFacturaVisual}\n`;
+            mensaje += `\n¿Me confirman disponibilidad y datos para completar el pago?`;
+
+            const urlWhatsApp = `https://wa.me/${numeroDestino}?text=${encodeURIComponent(mensaje)}`;
+            window.location.href = urlWhatsApp;
+            if (modalWsp) modalWsp.style.display = 'none';
+        });
+    }
+
+    if (window.UryonStore) {
+        await UryonStore.init();
+        renderizarCarritoVisual();
+    }
+});

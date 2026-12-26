@@ -1,21 +1,18 @@
 document.addEventListener('DOMContentLoaded', () => {
-    // 1. Seleccionamos todos los contenedores deslizables
-    const sliders = document.querySelectorAll('.billboard-container, .carrusel-productos-container, .categorias-slider-container, .looks-grid, .comfort-grid');
+    const sliders = document.querySelectorAll(
+        '.billboard-container, .carrusel-productos-container, .categorias-slider-container, .looks-grid, .comfort-grid'
+    );
 
     sliders.forEach(slider => {
         let isDown = false;
-        let startX;
-        let scrollLeft;
+        let startX = 0;
+        let scrollLeft = 0;
         let moved = false;
 
-        // Evitar que las imágenes internas bloqueen el arrastre con el mouse en PC
-        slider.querySelectorAll('img, a').forEach(el => {
-            el.setAttribute('draggable', 'false');
-        });
+        slider.addEventListener('dragstart', (e) => e.preventDefault());
 
         slider.addEventListener('mousedown', (e) => {
-            // Ignorar si hizo clic en una flecha de navegación
-            if (e.target.closest('.carrusel-arrow-btn')) return;
+            if (e.target.closest('.carrusel-arrow-btn') || e.target.closest('button')) return;
             isDown = true;
             moved = false;
             slider.classList.add('active');
@@ -36,7 +33,7 @@ document.addEventListener('DOMContentLoaded', () => {
         slider.addEventListener('mousemove', (e) => {
             if (!isDown) return;
             const x = e.pageX - slider.offsetLeft;
-            const walk = (x - startX) * 1.5;
+            const walk = (x - startX) * 1.4;
             if (Math.abs(walk) > 8) {
                 moved = true;
                 e.preventDefault();
@@ -44,7 +41,6 @@ document.addEventListener('DOMContentLoaded', () => {
             }
         });
 
-        // Evitar que al soltar un arrastre se abra el modal por accidente
         slider.addEventListener('click', (e) => {
             if (moved) {
                 e.preventDefault();
@@ -54,17 +50,15 @@ document.addEventListener('DOMContentLoaded', () => {
         }, true);
     });
 
-    // 2. Agregar flechas (< y >) automáticamente en PC para el Billboard y el Carrusel de Productos
     const carruselesConFlechas = [
         { selector: '#billboard-principal', paso: () => document.getElementById('billboard-principal').clientWidth },
-        { selector: '.carrusel-productos-container', paso: () => 540 }
+        { selector: '.carrusel-productos-container', paso: () => 560 }
     ];
 
     carruselesConFlechas.forEach(cfg => {
         const contenedor = document.querySelector(cfg.selector);
         if (!contenedor || contenedor.parentElement.classList.contains('carrusel-wrapper-pc')) return;
 
-        // Envolver el carrusel para posicionar las flechas a los lados sin que se muevan con el scroll
         const wrapper = document.createElement('div');
         wrapper.className = 'carrusel-wrapper-pc';
         contenedor.parentNode.insertBefore(wrapper, contenedor);
